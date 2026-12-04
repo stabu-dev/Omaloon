@@ -1,5 +1,6 @@
 package omaloon.world.blocks.distribution;
 
+import arc.*;
 import arc.graphics.*;
 import arc.graphics.g2d.*;
 import arc.math.*;
@@ -68,6 +69,12 @@ public class PressureLiquidPump extends GenericPressureBlock implements Connecte
     @Override
     public TextureRegion[] icons(){
         return drawer == null ? new TextureRegion[]{region} : Seq.with(region).addAll(drawer.icons(this)).toArray(TextureRegion.class);
+    }
+
+    @Override
+    public void loadIcon(){
+        super.loadIcon();
+        uiIcon = Core.atlas.find(name + "-ui", uiIcon);
     }
 
     @Override
