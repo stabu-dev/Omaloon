@@ -59,7 +59,6 @@ public class OlDefenceBlocks{
 
             drawer = new DrawRegion("-base");
 
-            consumePower(0.2f);
             consume(new ConsumeFluid(null, 5f / 60f){{
                 continuous = true;
                 hasOptimalPressure = true;

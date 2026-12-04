@@ -112,21 +112,23 @@ public class PressureGraph{
         edges.clear();
         connections.clear();
 
-        builds.each(build -> {
+        for(HasPressure build : builds){
             Seq<HasPressure> others = build.connections().retainAll(other -> other.pressureSection() != build.pressureSection());
             connections.put(build, Math.max(1, others.size));
-            others.each(other -> edges.add(new Entry<>(){{
-                key = build;
-                value = other;
-            }}));
-        });
+            for(HasPressure other : others){
+                edges.add(new Entry<>(){{
+                    key = build;
+                    value = other;
+                }});
+            }
+        }
 
         for(int i = 0; i < Vars.content.liquids().size + 1; i++){
             flows.clear();
             int liquidID = i - 1;
             Liquid liquid = Vars.content.liquid(liquidID);
 
-            edges.each(e -> {
+            for(Entry<HasPressure, HasPressure> e : edges){
                 HasPressure from = e.key;
                 HasPressure to = e.value;
 
@@ -139,7 +141,7 @@ public class PressureGraph{
                 OlLiquids.getViscosity(liquid),
                 Time.delta
                 ) / connections.get(to) / 2f);
-            });
+            }
 
             int edgeIndex = 0;
             for(Entry<HasPressure, HasPressure> currentEdge : edges){

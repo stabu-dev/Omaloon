@@ -1,18 +1,21 @@
 package omaloon.world.blocks.distribution;
 
-import arc.*;
 import arc.graphics.*;
 import arc.graphics.g2d.*;
 import arc.math.*;
+import arc.struct.*;
 import arc.util.*;
 import arc.util.io.*;
 import mindustry.*;
 import mindustry.entities.*;
 import mindustry.entities.units.*;
 import mindustry.type.*;
+import mindustry.world.draw.*;
 import mindustry.world.meta.*;
 import omaloon.annotations.Annotations.*;
 import omaloon.content.*;
+import omaloon.content.blocks.*;
+import omaloon.graphics.*;
 import omaloon.math.*;
 import omaloon.world.*;
 import omaloon.world.interfaces.*;
@@ -30,13 +33,12 @@ public class PressureLiquidPump extends GenericPressureBlock implements Connecte
     public float liquidPadding = 3f;
     public float smoothAlphaSpeed = 0.014f;
 
-    public float effectInterval = 5f;
-    public Effect pumpEffectOut = OlFx.pumpOut;
-    public Effect pumpEffectIn = OlFx.pumpIn;
+    public float effectInterval = 12f;
+    public Effect flowEffect = OlFx.pumpFlow;
+    public PressureLiquidConduit tube = (PressureLiquidConduit)OlDistributionBlocks.liquidTube;
+    public @Nullable DrawBlock drawer;
 
     public TextureRegion[][] liquidRegions;
-    public @Load(value = "@-#0$", lengths = {4}) TextureRegion[] tiles;
-    public @Load(value = "@-top") TextureRegion topRegion;
     public @Load(value = "@-bottom", fallBack = "omaloon-liquid-bottom") TextureRegion bottomRegion;
     public @Load("@-arrow") TextureRegion arrowRegion;
 
@@ -56,24 +58,16 @@ public class PressureLiquidPump extends GenericPressureBlock implements Connecte
 
     @Override
     public void drawPlanRegion(BuildPlan plan, Eachable<BuildPlan> list){
-        int tiling = mask(plan, list);
+        Draw.rect(bottomRegion, plan.drawx(), plan.drawy());
+        Draw.rect(region, plan.drawx(), plan.drawy(), plan.rotation % 2 * -90f);
+        Draw.rect(arrowRegion, plan.drawx(), plan.drawy(), plan.rotation * 90f);
 
-        if(tiling == 0){
-            Draw.rect(tiles[0], plan.drawx(), plan.drawy(), ((1 + plan.rotation) % 2 - 1) * 90f);
-            Draw.rect(topRegion, plan.drawx(), plan.drawy(), plan.rotation * 90f);
-        }else{
-            Draw.rect(bottomRegion, plan.drawx(), plan.drawy());
-            Draw.rect(arrowRegion, plan.drawx(), plan.drawy(), plan.rotation * 90f);
-            Draw.rect(tiles[tiling], plan.drawx(), plan.drawy(), ((1 + plan.rotation) % 2 - 1) * 90f);
-        }
+        if(drawer != null) drawer.drawPlan(this, plan, list);
     }
 
     @Override
     public TextureRegion[] icons(){
-        return new TextureRegion[]{
-        Core.atlas.find(name + "-0"),
-        Core.atlas.find(name + "-top")
-        };
+        return drawer == null ? new TextureRegion[]{region} : Seq.with(region).addAll(drawer.icons(this)).toArray(TextureRegion.class);
     }
 
     @Override
@@ -89,6 +83,7 @@ public class PressureLiquidPump extends GenericPressureBlock implements Connecte
     @Override
     public void load(){
         super.load();
+        if(drawer != null) drawer.load(this);
 
         liquidRegions = new TextureRegion[2][animationFrames];
         if(renderer != null){
@@ -96,15 +91,11 @@ public class PressureLiquidPump extends GenericPressureBlock implements Connecte
 
             for(int fluid = 0; fluid < 2; fluid++){
                 for(int frame = 0; frame < animationFrames; frame++){
-                    TextureRegion base = frames[fluid][frame];
-                    TextureRegion result = new TextureRegion();
-                    result.set(base);
-
+                    TextureRegion result = new TextureRegion(frames[fluid][frame]);
                     result.setHeight(result.height - liquidPadding);
                     result.setWidth(result.width - liquidPadding);
                     result.setX(result.getX() + liquidPadding);
                     result.setY(result.getY() + liquidPadding);
-
                     liquidRegions[fluid][frame] = result;
                 }
             }
@@ -127,7 +118,6 @@ public class PressureLiquidPump extends GenericPressureBlock implements Connecte
                     if(facingEdge(plan, next, Mathf.mod((1 + plan.rotation) % 2 - 1, 4))){
                         tiling[0] |= 1;
                     }else if(facingEdge(plan, next, Mathf.mod((1 + plan.rotation) % 2 - 1 + 2, 4))) tiling[0] |= 2;
-//                    }else tiling[0] |= 2;
                 }
             }catch(Exception ignored){
             }
@@ -151,9 +141,8 @@ public class PressureLiquidPump extends GenericPressureBlock implements Connecte
     }
 
     public class PressureLiquidPumpBuild extends GenericPressureBlockBuild{
-        public float effectTimer;
         public int tiling;
-        public float smoothAlpha;
+        public float smoothAlpha, totalProgress, effectTimer;
 
         public boolean functioning;
 
@@ -188,43 +177,55 @@ public class PressureLiquidPump extends GenericPressureBlock implements Connecte
             );
         }
 
+        public void drawLiquid(){
+            HasPressure front = getTo();
+            HasPressure back = getFrom();
+
+            @Nullable Liquid frontLiquid = front != null && front.pressure() != null ? front.pressure().getMain() : null;
+            @Nullable Liquid backLiquid = back != null && back.pressure() != null ? back.pressure().getMain() : null;
+            @Nullable Liquid pumpLiquid = backLiquid != null ? backLiquid : frontLiquid;
+
+            Color drawColor = Tmp.c1.set(
+            frontLiquid == null ? Color.clear : frontLiquid.color
+            ).lerp(
+            backLiquid == null ? Color.clear : backLiquid.color, 0.5f
+            );
+
+            float alpha = 0;
+            alpha += frontLiquid != null ? 0.5f : 0f;
+            alpha += backLiquid != null ? 0.5f : 0f;
+
+            smoothAlpha = Mathf.approachDelta(smoothAlpha, alpha, smoothAlphaSpeed);
+
+            if(pumpLiquid != null){
+                Draw.color(drawColor, smoothAlpha);
+                Draw.rect(liquidRegions[Mathf.num(pumpLiquid.gas)][pumpLiquid.getAnimationFrame()], x, y);
+                Draw.color();
+            }
+        }
+
+        @Override
+        public float totalProgress(){
+            return totalProgress;
+        }
+
         @Override
         public void draw(){
             Draw.rect(bottomRegion, x, y);
-            if(tiling != 0){
-                HasPressure front = getTo();
-                HasPressure back = getFrom();
+            if(tiling != 0) drawLiquid();
 
-                @Nullable Liquid frontLiquid = front != null && front.pressure() != null ? front.pressure().getMain() : null;
-                @Nullable Liquid backLiquid = back != null && back.pressure() != null ? back.pressure().getMain() : null;
-                @Nullable Liquid pumpLiquid = backLiquid != null ? backLiquid : frontLiquid;
+            int mask = 0;
+            if((tiling & 1) != 0) mask |= 1 << rotation;
+            if((tiling & 2) != 0) mask |= 1 << (rotation + 2) % 4;
 
-                Color drawColor = Tmp.c1.set(
-                frontLiquid == null ? Color.clear : frontLiquid.color
-                ).lerp(
-                backLiquid == null ? Color.clear : backLiquid.color, 0.5f
-                );
-
-                float alpha = 0;
-                alpha += frontLiquid != null ? 0.5f : 0f;
-                alpha += backLiquid != null ? 0.5f : 0f;
-
-                smoothAlpha = Mathf.approachDelta(smoothAlpha, alpha, smoothAlphaSpeed);
-
-                if(pumpLiquid != null){
-                    Draw.color(drawColor, smoothAlpha);
-                    Draw.rect(liquidRegions[Mathf.num(pumpLiquid.gas)][pumpLiquid.getAnimationFrame()], x, y);
-                    Draw.color();
-                }
-
-                Draw.rect(arrowRegion, x, y, rotdeg());
+            for(int dir = 0; dir < 4; dir++){
+                if((mask & (1 << dir)) != 0) OlDraw.drawEdge(tube.topRegions[dir % 2 == 0 ? 5 : 10], 0f, dir, 0.4375f, x, y);
             }
 
-            if(rotation == 1 || rotation == 2) Draw.yscl = -1f;
-            Draw.rect(tiles[tiling], x, y, rotdeg());
-            Draw.yscl = 1f;
+            Draw.rect(block.region, x, y, rotation % 2 * -90f);
+            Draw.rect(arrowRegion, x, y, rotdeg());
 
-            if(tiling == 0) Draw.rect(topRegion, x, y, rotdeg());
+            if(drawer != null) drawer.draw(this);
         }
 
         /**
@@ -271,6 +272,7 @@ public class PressureLiquidPump extends GenericPressureBlock implements Connecte
         public void read(Reads read, byte revision){
             super.read(read, revision);
             smoothAlpha = read.f();
+            effectTimer = -1f;
         }
 
         @Override
@@ -280,12 +282,17 @@ public class PressureLiquidPump extends GenericPressureBlock implements Connecte
 
         @Override
         public void updateTile(){
+            totalProgress += edelta();
+
             if(efficiency > 0){
                 HasPressure front = getTo();
                 HasPressure back = getFrom();
+                boolean frontOpen = front == null && !(front() instanceof PressureLiquidPumpBuild p && p.rotation == rotation);
+                boolean backOpen = back == null && !(back() instanceof PressureLiquidPumpBuild p && p.rotation == rotation);
 
-                if (functioning) effectTimer += edelta();
                 functioning = false;
+                float effectDir = 0f;
+                @Nullable Liquid effectLiquid = null;
                 for(int i = -1; i < Vars.content.liquids().size; i++){
                     Liquid pumpLiquid = Vars.content.liquid(i);
 
@@ -314,23 +321,14 @@ public class PressureLiquidPump extends GenericPressureBlock implements Connecte
                     pressure.pressures[0] /= 2f;
 
                     float flow = Mathf.clamp(
-                        (maxFlow > 0 ? pumpStrength : -pumpStrength) / chainSize() * Time.delta,
+                        (maxFlow > 0 ? pumpStrength : -pumpStrength) * efficiency / chainSize() * Time.delta,
                         -Math.abs(maxFlow),
                         Math.abs(maxFlow)
                     );
 
-                    if(effectTimer >= effectInterval && !Mathf.zero(flow, 0.001f)){
-                        if(flow < 0){
-                            if(pumpLiquid == null || (front != null && front.getFluid(pumpLiquid) > 0.001f)){
-                                if(back == null && !(back() instanceof PressureLiquidPumpBuild p && p.rotation == rotation)) pumpEffectOut.at(x, y, rotdeg() + 180f, pumpLiquid == null ? Color.white : pumpLiquid.color);
-                                if(front == null && !(front() instanceof PressureLiquidPumpBuild p && p.rotation == rotation)) pumpEffectIn.at(x, y, rotdeg(), Color.white);
-                            }
-                        }else{
-                            if(pumpLiquid == null || (back != null && back.getFluid(pumpLiquid) > 0.001f)){
-                                if(back == null && !(back() instanceof PressureLiquidPumpBuild p && p.rotation == rotation)) pumpEffectIn.at(x, y, rotdeg() + 180f, Color.white);
-                                if(front == null && !(front() instanceof PressureLiquidPumpBuild p && p.rotation == rotation)) pumpEffectOut.at(x, y, rotdeg(), pumpLiquid == null ? Color.white : pumpLiquid.color);
-                            }
-                        }
+                    if(!Mathf.zero(flow, 0.001f) && (pumpLiquid == null || (flow > 0 ? back != null && back.getFluid(pumpLiquid) > 0.001f : front != null && front.getFluid(pumpLiquid) > 0.001f))){
+                        effectDir = Mathf.sign(flow);
+                        if(pumpLiquid != null) effectLiquid = pumpLiquid;
                     }
 
                     functioning |= !Mathf.zero(flow, 0.001f) || (front != null && back != null);
@@ -349,7 +347,26 @@ public class PressureLiquidPump extends GenericPressureBlock implements Connecte
                     }
                 }
 
-                if (effectTimer >= effectInterval) effectTimer %= 1f;
+                if(effectDir == 0f){
+                    effectTimer = 0f;
+                    return;
+                }
+
+                if(!wasVisible){
+                    effectTimer = -1f;
+                    return;
+                }
+
+                boolean prefill = effectTimer < 0f;
+                if(prefill || (effectTimer -= Time.delta) <= 0f){
+                    effectTimer = prefill ? effectInterval : effectTimer + effectInterval;
+                    Color color = effectLiquid == null ? Color.white : effectLiquid.color;
+                    boolean out = effectDir > 0;
+                    for(float age = 0f; age < 1f; age += prefill ? effectInterval / flowEffect.lifetime : 1f){
+                        if(frontOpen) flowEffect.at(x, y, rotdeg(), out ? color : Color.white, new float[]{age, out ? 0f : 1f, 0f, 0f});
+                        if(backOpen) flowEffect.at(x, y, rotdeg() + 180f, out ? Color.white : color, new float[]{age, out ? 1f : 0f, 0f, 0f});
+                    }
+                }
             }
         }
 

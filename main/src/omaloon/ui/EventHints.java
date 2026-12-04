@@ -2,7 +2,6 @@ package omaloon.ui;
 
 import arc.*;
 import arc.func.*;
-import arc.math.*;
 import arc.struct.*;
 import arc.util.*;
 import mindustry.*;
@@ -10,13 +9,13 @@ import mindustry.core.*;
 import mindustry.entities.units.*;
 import mindustry.gen.*;
 import mindustry.ui.fragments.HintsFragment.*;
+import mindustry.world.*;
 import mindustry.world.blocks.ConstructBlock.*;
 import omaloon.content.*;
 import omaloon.content.blocks.*;
 import omaloon.gen.*;
 import omaloon.world.blocks.defense.*;
 import omaloon.world.blocks.distribution.*;
-import omaloon.world.blocks.power.*;
 
 public enum EventHints implements Hint{
     drills(
@@ -33,11 +32,11 @@ public enum EventHints implements Hint{
     () -> {
         if(Vars.control.input.block != OlPowerBlocks.windTurbine) return false;
 
-        AreaGenerator block = (AreaGenerator)OlPowerBlocks.windTurbine;
+        Block block = OlPowerBlocks.windTurbine;
         int x = World.toTile(Vars.player.mouseX), y = World.toTile(Vars.player.mouseY);
-        int r = block.range + Mathf.ceil(block.size / 2f) + ((block.size + 1) % 2);
+        int r = ((Areac)block).areaRange();
 
-        if(block.checkNearby(x, y, t -> t != null && (t.block() == block || (t.build instanceof ConstructBuild cb && cb.current == block)))) return true;
+        if(((Areac)block).checkNearby(x, y, t -> t != null && (t.block() == block || (t.build instanceof ConstructBuild cb && cb.current == block)))) return true;
 
         for(Unit u : Groups.unit)
             if(u.team == Vars.player.team())

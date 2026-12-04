@@ -1,4 +1,4 @@
-package omaloon.world.blocks.power;
+package omaloon.world.blocks;
 
 import arc.func.*;
 import arc.graphics.g2d.*;
@@ -17,23 +17,23 @@ import mindustry.graphics.*;
 import mindustry.input.*;
 import mindustry.world.*;
 import mindustry.world.blocks.ConstructBlock.*;
-import mindustry.world.blocks.power.*;
-import mindustry.world.consumers.*;
 import mindustry.world.meta.*;
+import omaloon.annotations.Annotations.*;
 import omaloon.world.meta.*;
 
-public class AreaGenerator extends ConsumeGenerator{
+@MergeComponent
+public abstract class AreaComp extends Block{
     public int range = 5;
-
-    /**
-     * Damage multiplier applied if the placement check is worked around (e.g. trough editor).
-     */
+    /** Damage multiplier applied if the placement check is worked around (e.g. trough editor). */
     public float crowdingDamageScale = 0.01f;
-
     public Effect crowdingEffect = Fx.fire;
 
-    public AreaGenerator(String name){
+    public AreaComp(String name){
         super(name);
+    }
+
+    public int areaRange(){
+        return range + Mathf.ceil(size / 2f) + ((size + 1) % 2);
     }
 
     @Override
@@ -48,7 +48,7 @@ public class AreaGenerator extends ConsumeGenerator{
 
         if(nearbyBlock) return false;
 
-        int r = range + Mathf.ceil(size / 2f) + ((size + 1) % 2);
+        int r = areaRange();
 
         for(Unit unit : Groups.unit){
             if(unit.team != team) continue;
@@ -68,20 +68,11 @@ public class AreaGenerator extends ConsumeGenerator{
 
     @Override
     public void changePlacementPath(Seq<Point2> points, int rotation){
-        Placement.calculateNodes(points, this, rotation, (point, other) -> Math.max(Math.abs(point.x - other.x), Math.abs(point.y - other.y)) <= range + Mathf.ceil(size / 2f) + ((size + 1) % 2));
-    }
-
-    public void checkNearby(int x, int y, Intc2 pos){
-        int r = range + Mathf.ceil(size / 2f) + ((size + 1) % 2);
-        for(int i = -r + 1; i < r; i++){
-            for(int j = -r + 1; j < r; j++){
-                pos.get(x + i, y + j);
-            }
-        }
+        Placement.calculateNodes(points, this, rotation, (point, other) -> Math.max(Math.abs(point.x - other.x), Math.abs(point.y - other.y)) <= areaRange());
     }
 
     public boolean checkNearby(int x, int y, @Nullable Boolf<Tile> pos){
-        int r = range + Mathf.ceil(size / 2f) + ((size + 1) % 2);
+        int r = areaRange();
         for(int i = -r + 1; i < r; i++){
             for(int j = -r + 1; j < r; j++){
                 if(pos.get(Vars.world.tile(x + i, y + j))) return true;
@@ -97,12 +88,11 @@ public class AreaGenerator extends ConsumeGenerator{
 
     @Override
     public void drawPlanRegion(BuildPlan plan, Eachable<BuildPlan> list){
-        super.drawPlanRegion(plan, list);
         Draw.mixcol();
         Tile tile = plan.tile();
         if(range < 1 || tile == null) return;
 
-        int r = range + Mathf.ceil(size / 2f) + ((size + 1) % 2);
+        int r = areaRange();
 
         for(int i = -r + 1; i < r; i++){
             for(int j = -r + 1; j < r; j++){
@@ -138,20 +128,15 @@ public class AreaGenerator extends ConsumeGenerator{
 
     @Override
     public void setStats(){
-        super.setStats();
         stats.add(OlStats.space, StatValues.squared(range, StatUnit.blocks));
     }
 
-    public class AreaGeneratorBuild extends ConsumeGeneratorBuild{
-        public float checkTimer = 0f;
-        public float crowdingFactor = 0f;
-        public float smoothCrowding = 0f;
+    public abstract class AreaBuildComp extends Building{
+        public transient float checkTimer, crowdingFactor, smoothCrowding;
 
         @Override
         public void placed(){
-            super.placed();
-
-            int r = range + Mathf.ceil(size / 2f) + ((size + 1) % 2);
+            int r = areaRange();
             var it = team.data().plans.iterator();
             while(it.hasNext()){
                 BlockPlan p = it.next();
@@ -163,8 +148,6 @@ public class AreaGenerator extends ConsumeGenerator{
 
         @Override
         public void updateTile(){
-            super.updateTile();
-
             if((checkTimer += Time.delta) >= 20f){
                 checkTimer = 0f;
                 calculateCrowding();
@@ -174,29 +157,30 @@ public class AreaGenerator extends ConsumeGenerator{
 
             if(smoothCrowding > 0.001f){
                 if(Mathf.chanceDelta(smoothCrowding * 0.15f)){
-                    crowdingEffect.at(x + Mathf.range(size * Vars.tilesize / 2f), y + Mathf.range(size * Vars.tilesize / 2f), rotation, Pal.remove);
+                    crowdingEffect.at(x + Mathf.range(block.size * Vars.tilesize / 2f), y + Mathf.range(block.size * Vars.tilesize / 2f), rotation, Pal.remove);
                 }
 
                 damage(maxHealth * smoothCrowding * crowdingDamageScale * Time.delta);
-
-                if(warmup > 0){
-                    warmup -= smoothCrowding * 0.05f * Time.delta;
-                    if(warmup < 0) warmup = 0;
-                }
-
-                updateEfficiencyMultiplier();
             }
         }
 
+        @Replace
         @Override
         public void heal(float amount){
             if(crowdingFactor > 0.01f) return;
             super.heal(amount);
         }
 
+        @Override
+        public void updateEfficiencyMultiplier(){
+            float scale = Math.max(0f, 1f - smoothCrowding);
+            efficiency *= scale;
+            optionalEfficiency *= scale;
+        }
+
         public void calculateCrowding(){
-            int r = range + Mathf.ceil(size / 2f) + ((size + 1) % 2);
-            float rangePixel = (range + size / 2f + 1) * Vars.tilesize;
+            int r = areaRange();
+            float rangePixel = (range + block.size / 2f + 1) * Vars.tilesize;
             float maxFactor = 0f;
 
             for(int i = -r + 1; i < r; i++){
@@ -215,24 +199,6 @@ public class AreaGenerator extends ConsumeGenerator{
             }
 
             crowdingFactor = maxFactor;
-        }
-
-        @Override
-        public void updateEfficiencyMultiplier(){
-            super.updateEfficiencyMultiplier();
-
-            if(filterItem == null || filterLiquid == null) efficiencyMultiplier = 1f;
-            for(Consume cons : block.optionalConsumers){
-                if(cons.booster){
-                    efficiencyMultiplier *= cons.efficiencyMultiplier(this);
-                }else{
-                    efficiencyMultiplier += cons.efficiencyMultiplier(this);
-                }
-            }
-
-            if(smoothCrowding > 0f){
-                efficiencyMultiplier *= Math.max(0f, 1f - smoothCrowding);
-            }
         }
     }
 }

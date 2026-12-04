@@ -37,7 +37,7 @@ public class GlasmoreTechTree{
                 });
             });
 
-            node(liquidPump, () -> {
+            node(vanePump, () -> {
                 node(liquidTube, () -> {
                     node(liquidJunction, () -> {
                         node(liquidBridge);
@@ -45,17 +45,14 @@ public class GlasmoreTechTree{
                 });
             });
 
-            node(windTurbine, () -> {
-                node(smallShelter, () -> {
-                    node(repairer, with(new Research(coalGenerator)), () -> {
+            node(smallShelter, () -> {
+                node(repairer, with(new Research(coalGenerator)), () -> {
 
-                    });
                 });
-                node(impulseNode, () -> {
-                    node(coalGenerator, () -> {
+            });
 
-                    });
-                });
+            node(coalGenerator, () -> {
+
             });
 
             node(hammerDrill, () -> {

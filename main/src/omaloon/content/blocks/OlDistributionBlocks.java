@@ -2,8 +2,11 @@ package omaloon.content.blocks;
 
 import mindustry.type.*;
 import mindustry.world.*;
+import omaloon.annotations.Annotations.*;
 import omaloon.content.*;
+import omaloon.gen.*;
 import omaloon.world.blocks.distribution.*;
+import omaloon.world.draw.*;
 import omaloon.world.meta.*;
 
 import static mindustry.type.ItemStack.*;
@@ -14,7 +17,9 @@ public class OlDistributionBlocks{
     tubeConveyor, tubeDistributor, tubeJunction, tubeBridge, tubeSorter, tubeOverflowGate, tubeUnderflowGate,
 
     // liquids
-    liquidTube, liquidJunction, liquidBridge, liquidPump;
+    liquidTube, liquidJunction, liquidBridge;
+
+    public static @Merge(base = PressureLiquidPump.class, value = {Areac.class}) Block vanePump;
 
     public static void load(){
         //region items
@@ -43,7 +48,6 @@ public class OlDistributionBlocks{
             OlItems.cobalt, 3
             ));
             researchCostMultiplier = 0.3f;
-            speed = 1f / ((TubeConveyor)tubeConveyor).speed;
             health = 65;
 
             ((TubeConveyor)tubeConveyor).junctionReplacement = this;
@@ -129,13 +133,21 @@ public class OlDistributionBlocks{
             }};
         }};
 
-        liquidPump = new PressureLiquidPump("liquid-pump"){{
+        vanePump = new AreaPressureLiquidPump("vane-pump"){{
             requirements(Category.liquid, with(
             OlItems.cobalt, 4
             ));
             researchCost = with(
             OlItems.cobalt, 25
             );
+            range = 8;
+            drawer = new DrawWindTurbine(){{
+                rotateSpeed = 1.4f;
+                armLength = 7f;
+                minShadowOffset = -2.6f;
+                shadowOffset = -12f;
+                topOffset = -9f;
+            }};
         }};
         //endregion
     }

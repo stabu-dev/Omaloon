@@ -26,21 +26,16 @@ public class OlDraw{
         return slicedRegion;
     }
 
-    public static void drawEdge(TextureRegion source, int dir, boolean front, boolean animated, float layer, float x, float y){
-        float px = x + Geometry.d4x(dir) * Vars.tilesize * 0.5625f, py = y + Geometry.d4y(dir) * Vars.tilesize * 0.5625f;
-        TextureRegion cut;
-
-        if(animated){
-            cut = slice(source, front ? 0 : source.width - 4, 0, 4, source.height);
-            if(!front) cut.flip(true, false);
-        }else if(dir % 2 == 0){
-            cut = slice(source, dir == 0 ? source.width - 4 : 0, 0, 4, source.height);
-        }else{
-            cut = slice(source, 0, dir == 3 ? source.height - 4 : 0, source.width, 4);
-        }
-
-        Draw.z(layer);
-        Draw.rect(cut, px, py, animated ? dir * 90f : 0f);
+    /**
+     * Draws the 4px edge of a region that faces side when the region is drawn with rotation.
+     * @param offset distance from x, y to the center of the edge towards side, in tiles: 7/16 for the edge of this tile, -9/16 for the edge of the neighbor facing it.
+     */
+    public static void drawEdge(TextureRegion region, float rotation, int side, float offset, float x, float y){
+        int end = Mathf.mod(side - Mathf.round(rotation / 90f), 4);
+        TextureRegion strip = end % 2 == 0 ?
+        slice(region, end == 0 ? region.width - 4 : 0, 0, 4, region.height) :
+        slice(region, 0, end == 1 ? 0 : region.height - 4, region.width, 4);
+        Draw.rect(strip, x + Geometry.d4x(side) * Vars.tilesize * offset, y + Geometry.d4y(side) * Vars.tilesize * offset, rotation);
     }
 
     /**

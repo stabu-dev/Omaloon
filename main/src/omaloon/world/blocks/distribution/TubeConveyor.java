@@ -289,8 +289,10 @@ public class TubeConveyor extends Conveyor{
             for(int i = 0; i < 4; i++){
                 if((blend & (1 << i)) != 0){
                     int dir = Mathf.mod(rotation - i, 4);
-                    OlDraw.drawEdge(regions[0][frame], dir, i == 0, true, Layer.blockUnder, x, y);
-                    OlDraw.drawEdge(topRegion[tiling], dir, i == 0, false, Layer.blockUnder + 0.01f, x, y);
+                    Draw.z(Layer.blockUnder);
+                    OlDraw.drawEdge(regions[0][frame], (i == 0 ? dir : dir + 2) * 90f, dir + 2, -0.5625f, x, y);
+                    Draw.z(Layer.blockUnder + 0.01f);
+                    OlDraw.drawEdge(topRegion[tiling], 0f, dir, 0.5625f, x, y);
                 }
             }
 

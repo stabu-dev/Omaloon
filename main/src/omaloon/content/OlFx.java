@@ -530,31 +530,43 @@ public class OlFx{
         }
     }).layer(Layer.debris).followParent(false),
 
-    pumpOut = new Effect(60f, e -> {
-        Draw.color(e.color);
-        Draw.alpha(e.fout() / 5);
-        vec.trns(e.rotation, 4f).add(e.x, e.y);
-        Angles.randLenVectors(e.id, 3, 16 * e.fin(), e.rotation, 10, (x, y) -> {
-            Fill.circle(vec.x + x, vec.y + y, 3 * e.fin());
-        });
-        Draw.alpha(e.fout() / 7);
-        vec.trns(e.rotation, 4f).add(e.x, e.y);
-        Angles.randLenVectors(e.id + 3, 3, 16 * e.fin(), e.rotation, 20, (x, y) -> {
-            Fill.rect(vec.x + x, vec.y + y, 5 * e.fin(), e.fin(), vec.angleTo(vec.x + x, vec.y + y));
-        });
-    }),
+    pumpFlow = new Effect(60f, e -> {
+        if(!(e.data instanceof float[] data)) return;
+        float f = e.fin() + data[0];
+        if(f >= 1f) return;
+        boolean in = data[1] > 0f;
 
-    pumpIn = new Effect(60f, e -> {
-        Draw.color(e.color);
-        Draw.alpha(e.fin() / 5);
-        vec.trns(e.rotation, 4f).add(e.x, e.y);
-        Angles.randLenVectors(e.id, 3, 16 * e.fout(), e.rotation, 10, (x, y) -> {
-            Fill.circle(vec.x + x, vec.y + y, 3 * e.fout());
-        });
-        Draw.alpha(e.fin() / 7);
-        Angles.randLenVectors(e.id + 3, 3, 16 * e.fout(), e.rotation, 20, (x, y) -> {
-            Fill.rect(vec.x + x, vec.y + y, 5 * e.fout(), e.fout(), vec.angleTo(vec.x + x, vec.y + y));
-        });
+        float reach = 14f;
+        for(float d = 8f; d <= 16f; d += 8f){
+            Tile tile = Vars.world.tileWorld(e.x + Angles.trnsx(e.rotation, d), e.y + Angles.trnsy(e.rotation, d));
+            if(tile == null || tile.solid()){
+                reach = d - 4f;
+                break;
+            }
+        }
+        if(reach <= 4f) return;
+
+        rand.setSeed(e.id);
+        float lane = rand.range(1f), t = in ? 1f - Interp.pow2In.apply(f) : Interp.pow2Out.apply(f), dist = 4f + t * 10f, side = lane * (1.5f + t * 2f);
+        if(dist > reach){
+            side += Mathf.sign(lane) * (dist - reach);
+            dist = reach;
+        }
+
+        float px = e.x + Angles.trnsx(e.rotation, dist, side) + data[2], py = e.y + Angles.trnsy(e.rotation, dist, side) + data[3];
+        for(Unit unit : Groups.unit.intersect(px - 16f, py - 16f, 32f, 32f)){
+            float dx = px - unit.x, dy = py - unit.y, rad = unit.hitSize / 2f + 4f, q = Mathf.maxZero(1f - (dx * dx + dy * dy) / (rad * rad)) * 0.3f * Time.delta;
+            data[2] += dx * q;
+            data[3] += dy * q;
+            px += dx * q;
+            py += dy * q;
+        }
+
+        boolean air = e.color.equals(Color.white);
+        Draw.color(air ? Color.lightGray : e.color, Mathf.slope(f) * (air ? 0.25f : 0.5f));
+        for(int i = 0; i < 2; i++){
+            Fill.circle(px + rand.range(1.5f), py + rand.range(1.5f), rand.random(0.3f, 0.8f) + Mathf.slope(f) * rand.random(0.6f, 1.2f));
+        }
     }),
 
     sageFire = new Effect(180f, e -> {

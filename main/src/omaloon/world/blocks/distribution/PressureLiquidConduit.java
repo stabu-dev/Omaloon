@@ -27,7 +27,7 @@ public class PressureLiquidConduit extends GenericPressureBlock implements Conne
     private static final Seq<BuildPlan> plansTmp = new Seq<>();
     public @Load(value = "@-bottom", fallBack = "@modname-liquid-bottom") TextureRegion bottomRegion;
     public @Load(value = "@-#0$", lengths = {16}) TextureRegion[] topRegions;
-    public TextureRegion[][] liquidRegions;
+    public TextureRegion[][][] liquidRegions;
     public float liquidPadding = 3f;
     public float smoothAlphaSpeed = 0.014f;
     public @Nullable Block junctionReplacement;
@@ -97,22 +97,27 @@ public class PressureLiquidConduit extends GenericPressureBlock implements Conne
     public void load(){
         super.load();
 
-        liquidRegions = new TextureRegion[2][animationFrames];
+        liquidRegions = new TextureRegion[16][2][animationFrames];
         if(renderer != null){
             var frames = renderer.getFluidFrames();
 
-            for(int fluid = 0; fluid < 2; fluid++){
-                for(int frame = 0; frame < animationFrames; frame++){
-                    TextureRegion base = frames[fluid][frame];
-                    TextureRegion result = new TextureRegion();
-                    result.set(base);
+            for(int mask = 0; mask < 16; mask++){
+                float right = (mask & 1) != 0 ? 0f : liquidPadding, top = (mask & 2) != 0 ? 0f : liquidPadding;
+                float left = (mask & 4) != 0 ? 0f : liquidPadding, bottom = (mask & 8) != 0 ? 0f : liquidPadding;
 
-                    result.setHeight(result.height - liquidPadding);
-                    result.setWidth(result.width - liquidPadding);
-                    result.setX(result.getX() + liquidPadding);
-                    result.setY(result.getY() + liquidPadding);
+                for(int fluid = 0; fluid < 2; fluid++){
+                    for(int frame = 0; frame < animationFrames; frame++){
+                        TextureRegion base = frames[fluid][frame];
+                        TextureRegion result = new TextureRegion();
+                        result.set(base);
 
-                    liquidRegions[fluid][frame] = result;
+                        result.setX(base.getX() + left);
+                        result.setY(base.getY() + top);
+                        result.setWidth(base.width - left - right);
+                        result.setHeight(base.height - top - bottom);
+
+                        liquidRegions[mask][fluid][frame] = result;
+                    }
                 }
             }
         }
@@ -237,7 +242,9 @@ public class PressureLiquidConduit extends GenericPressureBlock implements Conne
 
                 float xscl = Draw.xscl, yscl = Draw.yscl;
                 Draw.scl(1f, 1f);
-                Drawf.liquid(liquidRegions[gas][frame], x, y, Mathf.clamp(smoothAlpha), main.color.write(Tmp.c1).a(1f));
+                float ox = (Mathf.num((tiling & 1) != 0) - Mathf.num((tiling & 4) != 0)) * liquidPadding / 2f * Draw.scl;
+                float oy = (Mathf.num((tiling & 2) != 0) - Mathf.num((tiling & 8) != 0)) * liquidPadding / 2f * Draw.scl;
+                Drawf.liquid(liquidRegions[tiling][gas][frame], x + ox, y + oy, Mathf.clamp(smoothAlpha), main.color.write(Tmp.c1).a(1f));
                 Draw.scl(xscl, yscl);
             }
             Draw.rect(topRegions[tiling], x, y, tiling != 0 ? 0 : (rotdeg() + 90) % 180 - 90);

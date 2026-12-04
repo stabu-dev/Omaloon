@@ -7,6 +7,7 @@ import arc.util.*;
 import mindustry.gen.*;
 import mindustry.type.*;
 import mindustry.ui.*;
+import mindustry.world.blocks.power.ConsumeGenerator.*;
 import mindustry.world.consumers.*;
 import mindustry.world.meta.*;
 import omaloon.world.meta.*;
@@ -43,6 +44,14 @@ public class ConsumeWeather extends Consume{
         });
 
         return e;
+    }
+
+    @Override
+    public void update(Building build){
+        if(build instanceof ConsumeGeneratorBuild generator){
+            float e = efficiency(build);
+            generator.efficiencyMultiplier = booster ? e : 1f + e;
+        }
     }
 
     @Override

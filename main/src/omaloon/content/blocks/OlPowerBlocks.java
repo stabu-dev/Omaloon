@@ -7,25 +7,25 @@ import mindustry.type.*;
 import mindustry.world.*;
 import mindustry.world.blocks.power.*;
 import mindustry.world.draw.*;
+import mindustry.world.meta.*;
+import omaloon.annotations.Annotations.*;
 import omaloon.content.*;
-import omaloon.world.blocks.power.*;
+import omaloon.gen.*;
 import omaloon.world.consumers.*;
 import omaloon.world.draw.*;
 
 import static mindustry.type.ItemStack.with;
 
 public class OlPowerBlocks{
-    public static Block
-    windTurbine,
-    coalGenerator,
-    impulseNode;
+    public static @Merge(base = ConsumeGenerator.class, value = {Areac.class}) Block windTurbine;
+    public static Block coalGenerator;
 
     public static void load(){
-        windTurbine = new AreaGenerator("wind-turbine"){{
+        windTurbine = new AreaConsumeGenerator("wind-turbine"){{
             requirements(Category.power, with(
             OlItems.nickel, 7
             ));
-            researchCostMultiplier = 0.5f;
+            buildVisibility = BuildVisibility.sandboxOnly;
             drawer = new DrawMulti(
             new DrawDefault(),
             new DrawWindTurbine(){{
@@ -65,15 +65,6 @@ public class OlPowerBlocks{
                 flameRadiusInMag = 0.5f;
             }}
             );
-        }};
-
-        impulseNode = new ImpulseNode("impulse-node"){{
-            requirements(Category.power, with(
-            OlItems.nickel, 5
-            ));
-            researchCostMultiplier = 0.5f;
-            maxNodes = 10;
-            laserRange = 6;
         }};
     }
 }

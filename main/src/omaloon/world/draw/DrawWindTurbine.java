@@ -7,6 +7,7 @@ import arc.graphics.gl.*;
 import arc.math.*;
 import arc.struct.*;
 import arc.util.*;
+import arc.util.pooling.*;
 import mindustry.entities.units.*;
 import mindustry.game.EventType.*;
 import mindustry.gen.*;
@@ -21,7 +22,7 @@ public class DrawWindTurbine extends DrawBlock{
     static{
         if(Core.graphics != null){
             Events.on(ResizeEvent.class, e -> shadowBuffer.resize(Core.graphics.getWidth(), Core.graphics.getHeight()));
-            Events.run(Trigger.draw, DrawWindTurbine::renderShadows);
+            Events.run(Trigger.draw, () -> Draw.draw(Layer.power + 0.2f, DrawWindTurbine::renderShadows));
             Events.on(DisposeEvent.class, e -> shadowBuffer.dispose());
         }
     }
@@ -30,7 +31,8 @@ public class DrawWindTurbine extends DrawBlock{
     public float rotateSpeed = 1f,
     beamStroke = 1.6f, armLength = 10f,
     minShadowOffset = -3.5f, shadowOffset = -16f, topOffset = -12f;
-    public int blades = 3, shadowPrecision = 20;
+    public float[] bladeShape = {2.875f, -3.25f, 2.875f, 3.25f, 1.625f, 3.25f, 0.875f, 2.5f, 0.875f, -2.5f, 1.625f, -3.25f};
+    public int blades = 3;
     public TextureRegion rotatorRegion, rotatorRegionRev, topRegion, capRegion;
 
     public DrawWindTurbine(String suffix){
@@ -41,126 +43,119 @@ public class DrawWindTurbine extends DrawBlock{
     }
 
     private static void renderShadows(){
-        if(shadowBufferDrawCalls.isEmpty()) return;
-        var calls = shadowBufferDrawCalls.copy();
-        shadowBufferDrawCalls.clear();
+        var calls = shadowBufferDrawCalls;
+        if(calls.isEmpty()) return;
 
-        Draw.draw(Layer.power + 0.2f, () -> {
-            shadowBuffer.begin(Color.clear);
+        shadowBuffer.begin(Color.clear);
 
-            Gl.clear(Gl.stencilBufferBit);
+        Gl.clear(Gl.stencilBufferBit);
 
-            Gl.enable(Gl.stencilTest);
-            Gl.stencilMask(0xFF);
-            Gl.colorMask(false, false, false, false);
-            Gl.stencilFunc(Gl.always, 1, 0xFF);
-            Gl.stencilOp(Gl.replace, Gl.replace, Gl.replace);
+        Gl.enable(Gl.stencilTest);
+        Gl.stencilMask(0xFF);
+        Gl.colorMask(false, false, false, false);
+        Gl.stencilFunc(Gl.always, 1, 0xFF);
+        Gl.stencilOp(Gl.replace, Gl.replace, Gl.replace);
 
-            for(var c : calls){
-                float tp = c.b.totalProgress() * c.d.rotateSpeed;
-                for(int k = 0; k < c.d.blades; k++){
-                    float a = tp + k * (360f / c.d.blades);
-                    Draw.rect(c.d.topRegion, c.b.x + Angles.trnsx(a, c.d.armLength / 2f), c.b.y + Angles.trnsy(a, c.d.armLength / 2f), a);
-                }
+        for(var c : calls) c.d.drawArms(c.x, c.y, c.r);
+        Draw.flush();
+
+        Gl.colorMask(true, true, true, true);
+        Gl.stencilFunc(Gl.notequal, 1, 0xFF);
+        Gl.stencilOp(Gl.keep, Gl.keep, Gl.keep);
+
+        for(var c : calls){
+            Lines.stroke(c.d.beamStroke);
+            Lines.line(c.x, c.y, c.x + c.d.topOffset, c.y + c.d.topOffset, false);
+        }
+        Draw.flush();
+
+        Gl.disable(Gl.stencilTest);
+
+        for(var c : calls) Draw.rect(c.d.capRegion, c.x + c.d.topOffset, c.y + c.d.topOffset);
+        for(var c : calls){
+            float bx = c.x + c.d.topOffset + 1f, by = c.y + c.d.topOffset + 0.5f, far = c.d.shadowOffset + 1.5f, near = c.d.minShadowOffset - 1.5f;
+            for(int k = 0; k < c.d.blades; k++){
+                float a = c.r + k * 360f / c.d.blades, tx = Angles.trnsx(a, c.d.armLength + 0.7f), ty = Angles.trnsy(a, c.d.armLength + 0.7f);
+                Lines.line(bx, by, c.x + far + tx, c.y + far + ty);
+                Lines.line(bx, by, c.x + near + tx, c.y + near + ty);
             }
-            Draw.flush();
+        }
+        Draw.flush();
 
-            Gl.colorMask(true, true, true, true);
-            Gl.stencilFunc(Gl.notequal, 1, 0xFF);
-            Gl.stencilOp(Gl.keep, Gl.keep, Gl.keep);
+        Gl.colorMask(false, false, false, true);
+        Draw.blend(new Blending(Gl.zero, Gl.oneMinusSrcAlpha));
+        Draw.color(Color.white);
+        for(var c : calls) Draw.rect(c.d.capRegion, c.x, c.y);
+        Draw.flush();
+        Draw.blend();
+        Gl.colorMask(true, true, true, true);
 
-            for(var c : calls){
-                Lines.stroke(c.d.beamStroke);
-                Lines.line(c.b.x, c.b.y, c.b.x + c.d.topOffset, c.b.y + c.d.topOffset, false);
-            }
-            Draw.flush();
+        Gl.enable(Gl.stencilTest);
+        Gl.stencilFunc(Gl.equal, 1, 0xFF);
+        Gl.stencilOp(Gl.keep, Gl.keep, Gl.keep);
 
-            Gl.disable(Gl.stencilTest);
+        for(var c : calls) c.d.drawBlades(c.x, c.y, c.r, false);
+        for(var c : calls) c.d.drawSweep(c.x, c.y, c.r, 0f, c.d.minShadowOffset);
+        Draw.flush();
 
-            for(var c : calls){
-                Draw.rect(c.d.capRegion, c.b.x + c.d.topOffset, c.b.y + c.d.topOffset);
+        Gl.disable(Gl.stencilTest);
 
-                float tp = c.b.totalProgress() * c.d.rotateSpeed, t = c.d.shadowOffset + 1.5f, bt = c.d.minShadowOffset - 1.5f;
-                for(int k = 0; k < c.d.blades; k++){
-                    float a = tp + k * (360f / c.d.blades);
-                    float bx = c.b.x + c.d.topOffset + 1f, by = c.b.y + c.d.topOffset + 0.5f;
-                    Lines.line(bx, by, c.b.x + t + Angles.trnsx(a, c.d.armLength + 0.7f), c.b.y + t + Angles.trnsy(a, c.d.armLength + 0.7f));
-                    Lines.line(bx, by, c.b.x + bt + Angles.trnsx(a, c.d.armLength + 0.7f), c.b.y + bt + Angles.trnsy(a, c.d.armLength + 0.7f));
-                }
-            }
-            Draw.flush();
+        for(var c : calls){
+            c.d.drawBlades(c.x + c.d.minShadowOffset, c.y + c.d.minShadowOffset, c.r, false);
+            c.d.drawBlades(c.x + c.d.shadowOffset, c.y + c.d.shadowOffset, c.r, false);
+        }
+        for(var c : calls) c.d.drawSweep(c.x, c.y, c.r, c.d.minShadowOffset, c.d.shadowOffset);
 
-            Gl.colorMask(false, false, false, true);
-            Draw.blend(new Blending(Gl.zero, Gl.oneMinusSrcAlpha));
-            Draw.color(Color.white);
-            for(var c : calls) Draw.rect(c.d.capRegion, c.b.x, c.b.y);
-            Draw.flush();
-            Draw.blend();
-            Gl.colorMask(true, true, true, true);
+        shadowBuffer.end();
+        Draw.color(Pal.shadow, Pal.shadow.a);
+        Draw.rect(Draw.wrap(shadowBuffer.getTexture()), Core.camera.position.x, Core.camera.position.y, Core.camera.width, -Core.camera.height);
+        Draw.reset();
 
-            Gl.clear(Gl.stencilBufferBit);
-            Gl.stencilMask(0xFF);
-            Gl.colorMask(false, false, false, false);
-            Gl.enable(Gl.stencilTest);
-            Gl.stencilFunc(Gl.always, 1, 0xFF);
-            Gl.stencilOp(Gl.replace, Gl.replace, Gl.replace);
-
-            for(var c : calls){
-                float tp = c.b.totalProgress() * c.d.rotateSpeed;
-                for(int k = 0; k < c.d.blades; k++){
-                    float a = tp + k * (360f / c.d.blades);
-                    Draw.rect(c.d.topRegion, c.b.x + Angles.trnsx(a, c.d.armLength / 2f), c.b.y + Angles.trnsy(a, c.d.armLength / 2f), a);
-                }
-            }
-            Draw.flush();
-
-            Gl.colorMask(true, true, true, true);
-            Gl.stencilFunc(Gl.equal, 1, 0xFF);
-            Gl.stencilOp(Gl.keep, Gl.keep, Gl.keep);
-
-            for(var c : calls){
-                float tp = c.b.totalProgress() * c.d.rotateSpeed;
-                for(int i = 0; i <= 6; i++){
-                    float off = c.d.minShadowOffset * (i / 6f);
-                    drawBlades(c.d, c.b.x + off, c.b.y + off, tp);
-                }
-            }
-            Draw.flush();
-            Gl.disable(Gl.stencilTest);
-
-            for(var c : calls){
-                float tp = c.b.totalProgress() * c.d.rotateSpeed;
-                for(int i = 0; i <= c.d.shadowPrecision; i++){
-                    float s = (float)i / c.d.shadowPrecision, off = c.d.minShadowOffset + (c.d.shadowOffset - c.d.minShadowOffset) * s;
-                    drawBlades(c.d, c.b.x + off, c.b.y + off, tp);
-                }
-            }
-
-            shadowBuffer.end();
-            Draw.color(Pal.shadow, Pal.shadow.a);
-            Draw.rect(Draw.wrap(shadowBuffer.getTexture()), Core.camera.position.x, Core.camera.position.y, Core.camera.width, -Core.camera.height);
-            Draw.reset();
-        });
+        Pools.freeAll(calls);
+        calls.clear();
     }
 
-    private static void drawBlades(DrawWindTurbine d, float x, float y, float rotation){
-        float baseAlpha = Draw.getColorAlpha();
+    public void drawArms(float x, float y, float rotation){
+        for(int k = 0; k < blades; k++){
+            float a = rotation + k * 360f / blades;
+            Draw.rect(topRegion, x + Angles.trnsx(a, armLength / 2f), y + Angles.trnsy(a, armLength / 2f), a);
+        }
+    }
 
-        for(int k = 0; k < d.blades; k++){
-            float a = rotation + k * (360f / d.blades);
-            float bladeX = x + Angles.trnsx(a, d.armLength);
-            float bladeY = y + Angles.trnsy(a, d.armLength);
+    public void drawBlades(float x, float y, float rotation, boolean rev){
+        float alpha = Draw.getColorAlpha();
 
-            float s = Mathf.sinDeg(a);
-            float t = 0.5f - 0.5f * s;
+        for(int k = 0; k < blades; k++){
+            float a = rotation + k * 360f / blades, bx = x + Angles.trnsx(a, armLength), by = y + Angles.trnsy(a, armLength);
+            Draw.rect(rotatorRegion, bx, by, a);
 
-            Draw.rect(d.rotatorRegion, bladeX, bladeY, a);
-
-            if(t > 0.001f){
-                Draw.alpha(t * baseAlpha);
-                Draw.rect(d.rotatorRegionRev, bladeX, bladeY, a);
-                Draw.alpha(baseAlpha);
+            if(rev){
+                Draw.alpha((0.5f - 0.5f * Mathf.sinDeg(a)) * alpha);
+                Draw.rect(rotatorRegionRev, bx, by, a);
+                Draw.alpha(alpha);
             }
+        }
+    }
+
+    public void drawSweep(float x, float y, float rotation, float from, float to){
+        for(int k = 0; k < blades; k++){
+            float a = rotation + k * 360f / blades, cos = Mathf.cosDeg(a), sin = Mathf.sinDeg(a);
+            float minX = 0f, minY = 0f, maxX = 0f, maxY = 0f;
+
+            for(int i = 0; i < bladeShape.length; i += 2){
+                float vx = bladeShape[i] * cos - bladeShape[i + 1] * sin, vy = bladeShape[i] * sin + bladeShape[i + 1] * cos;
+                if(i == 0 || vx - vy < minX - minY){
+                    minX = vx;
+                    minY = vy;
+                }
+                if(i == 0 || vx - vy > maxX - maxY){
+                    maxX = vx;
+                    maxY = vy;
+                }
+            }
+
+            float bx = x + cos * armLength, by = y + sin * armLength;
+            Fill.quad(bx + maxX + from, by + maxY + from, bx + minX + from, by + minY + from, bx + minX + to, by + minY + to, bx + maxX + to, by + maxY + to);
         }
     }
 
@@ -169,33 +164,26 @@ public class DrawWindTurbine extends DrawBlock{
         float r = build.totalProgress() * rotateSpeed;
 
         Draw.z(Layer.power + 0.1f);
-        for(int k = 0; k < blades; k++){
-            float a = r + k * (360f / blades);
-            float armX = build.x + Angles.trnsx(a, armLength / 2f);
-            float armY = build.y + Angles.trnsy(a, armLength / 2f);
-            Draw.rect(topRegion, armX, armY, a);
-        }
+        drawArms(build.x, build.y, r);
         Draw.rect(capRegion, build.x, build.y);
 
         Draw.z(Layer.power + 0.3f);
-        drawBlades(this, build.x, build.y, r);
+        drawBlades(build.x, build.y, r, true);
         Draw.reset();
 
-        shadowBufferDrawCalls.add(new TurbineDrawCall(this, build));
+        shadowBufferDrawCalls.add(Pools.obtain(TurbineDrawCall.class, TurbineDrawCall::new).set(this, build.x, build.y, r));
     }
 
     @Override
     public void drawPlan(Block block, BuildPlan plan, Eachable<BuildPlan> list){
-        for(int k = 0; k < blades; k++){
-            float a = k * (360f / blades);
-            float armX = plan.drawx() + Angles.trnsx(a, armLength / 2f);
-            float armY = plan.drawy() + Angles.trnsy(a, armLength / 2f);
-            Draw.rect(topRegion, armX, armY, a);
-        }
-
-        drawBlades(this, plan.drawx(), plan.drawy(), 0);
-
+        drawArms(plan.drawx(), plan.drawy(), 0f);
+        drawBlades(plan.drawx(), plan.drawy(), 0f, true);
         Draw.rect(capRegion, plan.drawx(), plan.drawy());
+    }
+
+    @Override
+    public TextureRegion[] icons(Block block){
+        return new TextureRegion[]{capRegion};
     }
 
     @Override
@@ -207,12 +195,15 @@ public class DrawWindTurbine extends DrawBlock{
     }
 
     public static class TurbineDrawCall{
-        final DrawWindTurbine d;
-        final Building b;
+        DrawWindTurbine d;
+        float x, y, r;
 
-        TurbineDrawCall(DrawWindTurbine d, Building b){
+        TurbineDrawCall set(DrawWindTurbine d, float x, float y, float r){
             this.d = d;
-            this.b = b;
+            this.x = x;
+            this.y = y;
+            this.r = r;
+            return this;
         }
     }
 }

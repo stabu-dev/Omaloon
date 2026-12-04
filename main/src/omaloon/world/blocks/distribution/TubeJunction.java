@@ -21,6 +21,8 @@ public class TubeJunction extends Junction{
     private static final float itemSpace = 0.4f;
     private static final int inputPort = 1, outputPort = 2;
 
+    public TubeConveyor conveyor = (TubeConveyor)OlDistributionBlocks.tubeConveyor;
+
     public @Load(value = "@-side#0$", lengths = {2}) TextureRegion[] sideRegion;
     public @Load("@-bottom") TextureRegion bottomRegion;
 
@@ -30,6 +32,7 @@ public class TubeJunction extends Junction{
         squareSprite = false;
         drawCached = false;
         drawDynamic = true;
+        speed = 1f / conveyor.speed;
     }
 
     @Override
@@ -192,27 +195,22 @@ public class TubeJunction extends Junction{
             }
         }
 
-        private TextureRegion beltRegion(int side, TubeConveyor tube){
-            Building reference = nearby(side) instanceof TubeConveyor.TubeConveyorBuild conveyor ? conveyor : this;
+        private TextureRegion beltRegion(int side){
+            Building reference = nearby(side) instanceof Conveyor.ConveyorBuild other ? other : this;
             boolean stopped = !reference.enabled || Vars.state.rules.editor || clogHeat[side % 2] > 0.5f ||
-            (reference instanceof TubeConveyor.TubeConveyorBuild conveyor && conveyor.clogHeat > 0.5f);
-            int frame = stopped ? 0 : (int)((Time.time * tube.speed * 8f * reference.timeScale() * reference.efficiency) % 4);
-            return tube.regions[0][frame];
+            (reference instanceof Conveyor.ConveyorBuild other && other.clogHeat > 0.5f);
+            int frame = stopped ? 0 : (int)((Time.time * conveyor.speed * 8f * reference.timeScale() * reference.efficiency) % 4);
+            return conveyor.regions[0][frame];
         }
 
         private void drawBelts(int openSides){
-            TubeConveyor tube = (TubeConveyor)OlDistributionBlocks.tubeConveyor;
-            float offset = Vars.tilesize * 7f / 16f;
             Draw.z(Layer.blockUnder + 0.001f);
 
             for(int side = 0; side < 4; side++){
                 int direction = directions[side % 2];
                 if((openSides & (1 << side)) == 0 || direction < 0) continue;
 
-                TextureRegion belt = beltRegion(side, tube);
-                TextureRegion edge = OlDraw.slice(belt, side == direction ? belt.width - 4 : 0, 0, 4, belt.height);
-                Draw.rect(edge, x + Geometry.d4x(side) * offset, y + Geometry.d4y(side) * offset,
-                Vars.tilesize / 8f, Vars.tilesize, direction * 90f);
+                OlDraw.drawEdge(beltRegion(side), direction * 90f, side, 0.4375f, x, y);
             }
         }
 
