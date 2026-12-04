@@ -60,7 +60,7 @@ public class PressureLiquidJunction extends GenericPressureBlock{
         liquidRegions = new TextureRegion[2][2][animationFrames];
         if(renderer != null){
             var frames = renderer.getFluidFrames();
-            float pad = tube.liquidPadding + 2f; // +1px з кожного боку = на 2px вужче за трубу
+            float pad = tube.liquidPadding + 2f;
 
             for(int axis = 0; axis < 2; axis++){
                 float left = axis == 1 ? pad : 0f, right = axis == 1 ? pad : 0f;
