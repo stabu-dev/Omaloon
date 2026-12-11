@@ -25,6 +25,7 @@ public class OlShaders{
 
     public static @Nullable SurfaceShader glacium;
     public static CacheLayer.ShaderLayer glaciumLayer;
+    public static GlintShader glints;
 
     public static PlanetTextureShader planetTextureShader;
     public static RingShader rings;
@@ -47,6 +48,7 @@ public class OlShaders{
         glacium = new SurfaceShader("glacium");
         glaciumLayer = new CacheLayer.ShaderLayer(glacium);
         CacheLayer.add(glaciumLayer);
+        glints = new GlintShader();
 
         rings = new RingShader("rings", "rings");
         planetTextureShader = new PlanetTextureShader();
@@ -91,6 +93,7 @@ public class OlShaders{
     public static void dispose(){
         if(!headless){
             glacium.dispose();
+            glints.dispose();
             planetShield.dispose();
             planetShieldField.dispose();
             if(shelter != null) shelter.dispose();
@@ -229,6 +232,35 @@ public class OlShaders{
 
             setUniformf("u_stroke", inRadius, outRadius);
             setUniformf("u_planet_radius", planetRadius);
+        }
+    }
+
+    public static class GlintShader extends Shader{
+        public final Texture texture = new Texture(tree.get("textures/glints.png"));
+        public final Color color = new Color();
+
+        public GlintShader(){
+            super(Shaders.getShaderFi("screenspace.vert"), file("glints.frag"));
+            texture.setFilter(Texture.TextureFilter.linear);
+            texture.setWrap(Texture.TextureWrap.repeat);
+        }
+
+        @Override
+        public void apply(){
+            setUniformf("u_campos", camera.position.x - camera.width / 2, camera.position.y - camera.height / 2);
+            setUniformf("u_resolution", camera.width, camera.height);
+            setUniformf("u_time", Time.time);
+            setUniformf("u_color", color);
+
+            texture.bind(1);
+            Gl.activeTexture(Gl.texture0);
+            setUniformi("u_noise", 1);
+        }
+
+        @Override
+        public void dispose(){
+            super.dispose();
+            texture.dispose();
         }
     }
 

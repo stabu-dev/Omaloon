@@ -12,7 +12,7 @@ import omaloon.gen.*;
 import omaloon.type.weather.*;
 
 public class OlWeathers{
-    public static Weather hailStorm, aghaniteStorm;
+    public static Weather hailStorm, aghaniteStorm, sunny;
 
     public static void load(){
         hailStorm = new HailStormWeather("hail-storm"){{
@@ -181,5 +181,7 @@ public class OlWeathers{
             }}, 1f / 1600f
             );
         }};
+
+        sunny = new SunnyWeather("sunny");
     }
 }
